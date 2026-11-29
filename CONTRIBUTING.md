@@ -1,13 +1,13 @@
-# Đóng góp cho CineRec
+# Đóng góp cho Movie Recommendation System
 
-Cảm ơn bạn đã muốn đóng góp cho hệ thống gợi ý phim. Hướng dẫn này mô tả cách
-thiết lập môi trường, chạy kiểm tra và các quy tắc riêng của dự án.
+Cảm ơn bạn đã quan tâm đóng góp cho dự án. Hướng dẫn này giúp thiết lập môi
+trường, kiểm tra thay đổi và gửi pull request.
 
-## 1. Thiết lập môi trường
+## Thiết lập môi trường
 
-Yêu cầu khuyến nghị: Python 3.12 trên Windows, macOS hoặc Linux.
+Cần Python 3.12 trở lên. Trong thư mục gốc repository:
 
-### Windows
+### Windows (PowerShell)
 
 ```powershell
 py -3.12 -m venv .venv
@@ -15,7 +15,6 @@ py -3.12 -m venv .venv
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python manage.py migrate
-python manage.py runserver
 ```
 
 ### Linux/macOS
@@ -26,134 +25,78 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python manage.py migrate
-python manage.py runserver
 ```
 
-Mở <http://127.0.0.1:8000/>. Project đi kèm mô hình mẫu trong `demo_model/`,
-nên không cần TMDB token hoặc dataset để phát triển luồng offline.
+TMDB token không cần thiết cho các luồng chạy model offline. Nếu cần kiểm thử
+chức năng TMDB, đặt `TMDB_ACCESS_TOKEN` trong môi trường local; không ghi token
+vào source hoặc commit `.env`. Không sử dụng database local có dữ liệu cá nhân
+trong pull request.
 
-Tài khoản, database và `.venv/` là dữ liệu cục bộ. Không commit
-`SECRET_KEY`, TMDB token hoặc `db.sqlite3`.
+## Kiểm tra thay đổi
 
-## 2. Kiểm tra trước khi tạo pull request
+Chạy các kiểm tra phù hợp với phần code đã sửa:
 
 ```powershell
 python manage.py check
 python manage.py migrate --check
 python manage.py test
+```
+
+Nếu thay đổi Python, có thể chạy Ruff (cài riêng nếu chưa có):
+
+```powershell
 python -m pip install ruff
 ruff check .
 ```
 
-`python manage.py check` phát hiện lỗi settings, middleware, URL và cấu hình
-static trước khi test suite chạy.
-
-Với thay đổi deployment, thêm:
+Thay đổi cấu hình production nên được kiểm tra thêm với:
 
 ```powershell
 python manage.py check --deploy
-python manage.py collectstatic --noinput
 ```
 
-Chỉ chạy `check --deploy` với `DEBUG=False` và `SECRET_KEY` hợp lệ.
+Lệnh trên cần môi trường `DEBUG=False`, `SECRET_KEY` hợp lệ và cấu hình host
+phù hợp. Không đưa secret thật vào log hoặc nội dung pull request.
 
-## 3. Cấu trúc code
+## Hướng dẫn theo khu vực
 
 - `movie_recommendation/`: settings, URL gốc, ASGI và WSGI.
-- `recommender/`: view, TMDB service, tài khoản, yêu thích, đánh giá và gợi ý.
-- `recommender/templates/recommender/`: template Django.
-- `recommender/tests*.py`: test web, gợi ý và đánh giá.
-- `training/`: huấn luyện và inference độc lập.
-- `demo_model/`: mô hình offline mẫu.
-- `data/`: dữ liệu huấn luyện thu thập được.
-- `models_tmdb_*` và `models/`: thư mục model được tạo ra.
+- `recommender/`: views, dịch vụ TMDB, model dữ liệu, templates và migrations.
+- `recommender/tests*.py`: kiểm thử ứng dụng, gợi ý và đánh giá.
+- `training/`: huấn luyện, suy luận và hướng dẫn dữ liệu.
+- `demo_model/`: model mẫu được dùng cho suy luận offline.
+- `data/`, `models_*/`: dataset và model đã huấn luyện.
 
-## 4. Quy tắc khi thay đổi web app
+Khi sửa Django model, tạo migration và kiểm tra bằng
+`python manage.py migrate --check`. Khi đổi định dạng model, cập nhật loader,
+code huấn luyện, model mẫu và hướng dẫn liên quan đồng bộ với nhau.
 
-- Không đưa toàn bộ danh mục phim vào HTML. Tìm tiêu đề qua `/api/search/`.
-- Giữ đầy đủ các trạng thái model: `loading`, `ready`, `missing` và `error`.
-- `/api/health/` không được lộ exception hoặc đường dẫn máy chủ.
-- Luồng offline phải vẫn chạy khi không có TMDB Access Token.
-- Thêm migration khi thay đổi Django model và chạy migration cục bộ trước khi
-  mở pull request.
-- Không commit TMDB token, Django secret hoặc database thật.
-- Cập nhật template, URL và test khi thay đổi behavior người dùng.
+Không gọi TMDB thật trong unit test; mock service hoặc HTTP response. Thay đổi
+liên quan đến dữ liệu Parquet, NumPy, trạng thái tải model hoặc API nên có test
+bao phủ hành vi mới và các trường hợp lỗi liên quan.
 
-## 5. Quy tắc khi thay đổi mô hình
+## Pull request
 
-Cài dependencies huấn luyện:
-
-```powershell
-python -m pip install -r requirements-train.txt
-```
-
-Xem tùy chọn:
-
-```powershell
-python training/train.py --help
-python manage.py collect_train_tmdb --help
-python manage.py evaluate_recommendations --help
-```
-
-Các lưu ý quan trọng:
-
-- Mô hình serving không yêu cầu TF-IDF/SVD pickle.
-- Artifact runtime gồm `config.json`, `title_to_idx.json`,
-  `movie_metadata.parquet`, `neighbors_idx.npy` và `neighbors_scores.npy`.
-- Cột danh mục trong DataFrame Parquet có thể trả NumPy array hoặc giá trị thiếu.
-  Viết helper thống nhất thay vì chỉ kiểm tra `isinstance(value, list)`.
-- Đường dẫn tương đối của mô hình được resolve theo thư mục gốc project.
-- Khi đổi format model, cập nhật đồng bộ loader, training/inference và
-  `demo_model/README.md`.
-- Chỉ mở file pickle từ nguồn đáng tin cậy.
-
-## 6. Viết test
-
-Chạy toàn bộ suite:
-
-```powershell
-python manage.py test
-```
-
-Chạy theo khu vực:
-
-```powershell
-python manage.py test recommender
-python manage.py test recommender.tests_recommendation
-python manage.py test recommender.tests_evaluation
-python manage.py test training
-```
-
-Test bug nên tái hiện trường hợp lỗi cụ thể. Nếu sửa xử lý Parquet, rating,
-favorite constraint, TMDB response hoặc model-loading state thì thêm test trong
-module gần nhất.
-
-Không gọi TMDB thật trong unit test; mock TMDB service hoặc HTTP response.
-
-## 7. Pull request
-
-- Mô tả rõ vấn đề, giải pháp và các file thay đổi.
-- Branch từ nhánh mặc định của repository.
 - Giữ mỗi pull request tập trung vào một thay đổi.
-- Cập nhật `[Unreleased]` trong `CHANGELOG.md` khi có thay đổi observable.
-- Cập nhật README hoặc PROJECT_GUIDE khi thay đổi lệnh, API hoặc cấu hình.
-- Ghi kết quả các lệnh đã chạy trong mô tả pull request.
-- Đính kèm ảnh hoặc GIF ngắn nếu thay đổi giao diện.
+- Mô tả vấn đề, cách giải quyết và hành vi có thể ảnh hưởng người dùng.
+- Cập nhật test và tài liệu liên quan khi thay đổi chức năng, cấu hình hoặc
+  lệnh chạy.
+- Cập nhật mục `[Unreleased]` trong `CHANGELOG.md` cho thay đổi đáng chú ý.
+- Ghi lại các lệnh kiểm tra đã chạy và kết quả trong mô tả pull request.
+- Với thay đổi giao diện, đính kèm ảnh trước/sau nếu phù hợp.
+- Không đưa `.env`, `db.sqlite3`, token, Django secret hoặc dữ liệu người dùng
+  vào commit.
 
-## 8. Báo lỗi
+## Báo lỗi và vấn đề bảo mật
 
-Báo lỗi nên kèm:
+Khi báo lỗi, nêu phiên bản Python/hệ điều hành, các bước tái hiện, kết quả mong
+đợi và log đã loại bỏ secret. Không gửi token hoặc thông tin tài khoản.
 
-- Phiên bản Python và hệ điều hành.
-- Output của `python manage.py check`.
-- Bước tái hiện.
-- Log liên quan sau khi đã xóa token hoặc secret.
-- Trạng thái `/api/model-status/` và `/api/health/`.
+Vấn đề bảo mật cần được báo cáo riêng theo [SECURITY.md](SECURITY.md), không
+đăng chi tiết có thể khai thác trong issue công khai.
 
-Vấn đề bảo mật cần báo riêng theo `SECURITY.md`, không mở issue công khai.
+## Dữ liệu TMDB
 
-## 9. Quyền dữ liệu và TMDB
-
-Project sử dụng dữ liệu và poster TMDB cho mục đích phát triển và giới thiệu.
-MIT license chỉ áp dụng cho mã nguồn của dự án, không cấp quyền phân phối dữ liệu
-hoặc hình ảnh TMDB.
+TMDB cung cấp dữ liệu phim và poster cho một số tính năng. License của repository
+chỉ áp dụng cho mã nguồn; contributor cần bảo đảm thay đổi không ngụ ý rằng
+TMDB chứng thực dự án hoặc cấp quyền phân phối dữ liệu/hình ảnh.

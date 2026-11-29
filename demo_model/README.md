@@ -28,9 +28,10 @@ dropping entries with too little text to model. TF-IDF over genres, keywords,
 production companies, overview and tagline; reduced to 500 SVD components;
 top-50 cosine neighbours per movie.
 
-The training run also produces `tfidf_vectorizer.pkl` and `svd_model.pkl`
-(~40 MB). Those are only needed to retrain, never to serve, so `*.pkl` is
-git-ignored and they are not committed.
+The training run also produces `tfidf_vectorizer.pkl` and `svd_model.pkl`.
+Those are only needed for some training workflows, never for serving. The
+repository can include training artifacts, but the Docker build context
+deliberately excludes `*.pkl`.
 
 ## Data attribution
 
@@ -45,5 +46,5 @@ The project's MIT licence covers its source code, not this movie data.
 ## Replacing it
 
 Train a larger or different model into this directory and commit the result,
-or keep yours in git-ignored `models/` and set `MODEL_DIR=models`. See
+or keep yours in another model directory and set `MODEL_DIR` to that path. See
 [training/guide.md](../training/guide.md).
