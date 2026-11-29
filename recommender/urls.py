@@ -3,13 +3,12 @@ URL Configuration for Movie Recommendation System
 """
 from django.urls import path
 
-from . import account_views, evaluation_views, recommendation_views, tmdb_views, views
+from . import account_views, evaluation_views, tmdb_views, views
 
 app_name = 'recommender'
 
 urlpatterns = [
     path("evaluation/", evaluation_views.evaluation_dashboard, name="evaluation_dashboard"),
-    path("for-you/", recommendation_views.for_you, name="for_you"),
     path("recommendation", views.recommend_page, name="recommend"),
     path("movies/", tmdb_views.browse, name="tmdb_browse"),
     path("movies/<int:tmdb_id>/", tmdb_views.detail, name="tmdb_detail"),

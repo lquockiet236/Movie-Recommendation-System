@@ -274,6 +274,29 @@ def detail(request, tmdb_id):
         context['movie'] = get_offline_movie_details(tmdb_id)
         if context['movie']:
             _set_movie_user_context(request, context, tmdb_id)
+            from .views import _get_recommender
+
+            recommender = _get_recommender()
+            if recommender is not None:
+                result = recommender.get_recommendations(context['movie']['title'], n=12)
+                recommendations = result.get('recommendations', []) if isinstance(result, dict) else []
+                for item in recommendations:
+                    try:
+                        item_id = int(item.get('id') or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    if item_id == tmdb_id:
+                        continue
+                    context['similar'].append({
+                        'id': item_id,
+                        'title': str(item.get('title') or ''),
+                        'poster_path': str(item.get('poster_path') or ''),
+                        'poster_url': item.get('poster_url'),
+                        'release_date': str(item.get('release_date') or ''),
+                        'vote_average': item.get('rating_value') or item.get('vote_average') or 0,
+                    })
+                    if len(context['similar']) == 6:
+                        break
             return render(request, 'recommender/tmdb_detail.html', context)
 
     try:
@@ -282,4 +305,12 @@ def detail(request, tmdb_id):
         context['error'] = str(exc)
     if context['movie']:
         _set_movie_user_context(request, context, tmdb_id)
+        try:
+            candidates = tmdb.similar_movies(tmdb_id)
+            context['similar'] = [
+                item for item in candidates
+                if item.get('id') is not None and int(item['id']) != tmdb_id
+            ][:6]
+        except tmdb.TMDBError:
+            context['similar'] = []
     return render(request, 'recommender/tmdb_detail.html', context)

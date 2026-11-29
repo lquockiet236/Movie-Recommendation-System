@@ -462,7 +462,7 @@ class ViewTests(ModelBackedTestCase):
         browse_response = self.client.get(response['Location'])
         self.assertContains(browse_response, 'Khám phá phim')
         self.assertContains(browse_response, 'The Matrix')
-        get_recommendations.assert_not_called()
+        get_recommendations.assert_called_once_with('The Matrix', n=12)
 
     @patch('recommender.views._get_recommender')
     def test_recommendation_form_does_not_load_model_until_used(self, get_recommender):
@@ -478,7 +478,7 @@ class ViewTests(ModelBackedTestCase):
 
     @override_settings(TMDB_ACCESS_TOKEN='')
     @patch.object(views.MovieRecommender, 'get_recommendations')
-    def test_movie_detail_does_not_generate_similar_movies_automatically(self, get_recommendations):
+    def test_movie_detail_generates_similar_movies_automatically(self, get_recommendations):
         response = self.client.get('/movies/1/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Tìm phim tương tự')
@@ -487,7 +487,7 @@ class ViewTests(ModelBackedTestCase):
         self.assertContains(response, 'https://www.imdb.com/title/tt0133093/')
         self.assertNotContains(response, 'Chi tiết offline từ model demo.')
         self.assertNotContains(response, 'This product uses the TMDB API but is not endorsed or certified by TMDB.')
-        get_recommendations.assert_not_called()
+        get_recommendations.assert_called_once_with('The Matrix', n=12)
 
     def test_post_returns_recommendation_cards(self):
         response = self.client.post('/', {'movie_name': 'The Matrix'})

@@ -176,4 +176,11 @@
   </div>
 </div>
 {% endif %}
+
+{% if similar %}
+<section class="section" aria-labelledby="similar-heading">
+  <h2 id="similar-heading">Phim tương tự</h2>
+  {% include 'recommender/tmdb_cards.html' with films=similar horizontal=True %}
+</section>
+{% endif %}
 {% endblock %}

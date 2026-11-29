@@ -4,7 +4,6 @@
     <a class="nav-link" href="{% url 'recommender:tmdb_browse' %}">Khám phá</a>
     <a class="nav-link" href="{% url 'recommender:recommend' %}">Tìm theo mô tả</a>
     {% if user.is_authenticated %}
-    <a class="nav-link" href="{% url 'recommender:for_you' %}">Gợi ý cho bạn</a>
     <a class="nav-link" href="{% url 'recommender:favorites' %}">Yêu thích</a>
     {% if user.is_staff %}<a class="nav-link" href="{% url 'admin:index' %}">Quản trị</a>{% endif %}
     <form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button class="logout-button" type="submit">Đăng xuất</button></form>

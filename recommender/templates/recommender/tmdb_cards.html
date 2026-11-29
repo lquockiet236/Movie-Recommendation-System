@@ -2,7 +2,9 @@
   {% for film in films %}
   <article class="movie">
     <a class="movie-primary" href="{% url 'recommender:tmdb_detail' film.id %}">
-      {% if film.poster_path %}
+      {% if film.poster_url %}
+      <img loading="lazy" src="{{ film.poster_url }}" alt="Poster {{ film.title }}">
+      {% elif film.poster_path %}
       <img loading="lazy" src="https://image.tmdb.org/t/p/w342{{ film.poster_path }}" alt="Poster {{ film.title }}">
       {% else %}
       <div class="movie-poster-fallback">Chưa có poster</div>
