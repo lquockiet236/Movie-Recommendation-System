@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
 from .collaborative_filtering import collaborative_scores
-from .models import FavoriteMovie, MovieRating
+from .models import FavoriteMovie, MovieInteraction, MovieRating
 from .recommendation_engine import recommend
 
 
@@ -19,6 +19,44 @@ class RecommendationTests(TestCase):
         result = recommend(self.user)
         self.assertTrue(result['cold_start'])
         self.assertEqual(result['movies'][0]['movie']['id'], 12)
+
+    @override_settings(TMDB_ACCESS_TOKEN='test-token')
+    @patch('recommender.recommendation_engine.tmdb.popular_movies', return_value=[])
+    @patch('recommender.recommendation_engine.tmdb.discover_movies', return_value=[])
+    @patch('recommender.recommendation_engine.tmdb.similar_movies')
+    @patch('recommender.recommendation_engine.tmdb.get_movie_details')
+    def test_recent_detail_history_is_prioritized_and_excluded(
+        self, get_details, similar, discover, popular
+    ):
+        for tmdb_id in range(1, 9):
+            FavoriteMovie.objects.create(
+                user=self.user, tmdb_id=tmdb_id, movie_title=f'Favorite {tmdb_id}'
+            )
+        MovieInteraction.objects.create(
+            user=self.user, tmdb_id=50, action='detail'
+        )
+        get_details.return_value = {
+            'genres': [{'id': 878, 'name': 'Science Fiction'}],
+            'overview': 'space future',
+            'keywords': {'keywords': []},
+        }
+        similar.side_effect = lambda tmdb_id: [
+            {'id': tmdb_id, 'title': 'Seed'},
+            {
+                'id': 100,
+                'title': 'Recommended',
+                'genre_ids': [878],
+                'overview': 'space future',
+                'vote_average': 8,
+                'vote_count': 3000,
+            },
+        ]
+
+        result = recommend(self.user, limit=3)
+
+        self.assertIn((50,), [call.args for call in similar.call_args_list])
+        self.assertNotIn(50, [item['movie']['id'] for item in result['movies']])
+        self.assertEqual(result['movies'][0]['movie']['id'], 100)
 
     def test_for_you_prompts_when_user_has_no_favorites(self):
         self.client.force_login(self.user)

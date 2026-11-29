@@ -304,11 +304,11 @@ def recommend(user, limit=12):
     for mid, rating in ratings.items():
         if rating >= 4:
             positive[mid] += (rating - 2) * 1.5
-    for mid in set(recent):
-        positive[mid] += 0.25
+    for position, mid in enumerate(dict.fromkeys(recent)):
+        positive[mid] += max(1.0, 5.0 - position * 0.05)
     cf_scores, cf_support = collaborative_scores(user.pk)
     seeds = sorted(positive, key=lambda mid: -positive[mid])[:8]
-    excluded = set(favorites) | set(ratings)
+    excluded = set(favorites) | set(ratings) | set(recent)
     if not seeds:
         movies = tmdb.popular_movies()[:limit]
         return {

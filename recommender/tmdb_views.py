@@ -3,10 +3,12 @@ from collections.abc import Callable
 from datetime import date
 
 from django.shortcuts import render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
 from . import tmdb_service as tmdb
 from .models import FavoriteMovie, MovieInteraction, MovieRating
+from .recommendation_engine import recommend
 
 MOVIES_PER_PAGE = 24
 TMDB_PAGE_SIZE = 20
@@ -102,6 +104,39 @@ def get_offline_movie_details(tmdb_id):
     }
 
 
+def _has_interaction_history(user):
+    if not user.is_authenticated:
+        return False
+    return (
+        MovieInteraction.objects.filter(user=user)
+        .exclude(action='unfavorite')
+        .exists()
+        or FavoriteMovie.objects.filter(user=user).exists()
+        or MovieRating.objects.filter(user=user).exists()
+    )
+
+
+def _personalized_movies(user, limit=MOVIES_PER_PAGE):
+    result = recommend(user, limit=limit)
+    if result.get('cold_start'):
+        return []
+    movies = []
+    seen = set()
+    for item in result.get('movies', []):
+        movie = item.get('movie') or {}
+        tmdb_id = movie.get('id')
+        if tmdb_id is None or tmdb_id in seen:
+            continue
+        seen.add(tmdb_id)
+        movies.append({
+            **movie,
+            'poster_path': movie.get('poster_path') or movie.get('poster_url') or '',
+            'release_date': movie.get('release_date') or '',
+        })
+    return movies
+
+
+@never_cache
 @require_GET
 def browse(request):
     query = request.GET.get('q', '').strip()[:120]
@@ -173,6 +208,16 @@ def browse(request):
             })
 
         if not query and not year and not genre:
+            if page == 1 and _has_interaction_history(request.user):
+                try:
+                    personalized = _personalized_movies(request.user)
+                    if personalized:
+                        context['movies'] = personalized
+                        context['mode'] = 'personalized'
+                        context['personalized'] = True
+                        return render(request, 'recommender/tmdb_browse.html', context)
+                except tmdb.TMDBError:
+                    pass
             rows.sort(key=lambda item: item['vote_count'], reverse=True)
         context['mode'] = 'search' if query else ('discover' if genre or year else 'popular')
         start = (page - 1) * MOVIES_PER_PAGE
@@ -192,8 +237,20 @@ def browse(request):
                 lambda api_page: tmdb.discover_movies(genre, year, api_page), page
             )
         else:
-            context['movies'] = _page_movies(tmdb.popular_movies, page)
-            if page == 1:
+            if page == 1 and _has_interaction_history(request.user):
+                try:
+                    personalized = _personalized_movies(request.user)
+                    if personalized:
+                        context['movies'] = personalized
+                        context['mode'] = 'personalized'
+                        context['personalized'] = True
+                    else:
+                        context['movies'] = _page_movies(tmdb.popular_movies, page)
+                except tmdb.TMDBError:
+                    context['movies'] = _page_movies(tmdb.popular_movies, page)
+            else:
+                context['movies'] = _page_movies(tmdb.popular_movies, page)
+            if page == 1 and not context.get('personalized'):
                 context['trending'] = tmdb.trending_movies()[:8]
     except tmdb.TMDBError as exc:
         context['error'] = str(exc)

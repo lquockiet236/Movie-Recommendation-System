@@ -290,6 +290,8 @@ class NeighborFileTests(ModelBackedTestCase):
 
 
 class ViewTests(ModelBackedTestCase):
+    databases = {'default'}
+
     @override_settings(TMDB_ACCESS_TOKEN='test-token')
     @patch('recommender.views.tmdb.search_movies')
     def test_guest_search_does_not_use_tmdb_api(self, search_movies):
@@ -298,6 +300,64 @@ class ViewTests(ModelBackedTestCase):
         self.assertEqual(response.status_code, 200)
         search_movies.assert_not_called()
         self.assertContains(response, 'The Matrix Reloaded')
+
+    @override_settings(TMDB_ACCESS_TOKEN='test-token')
+    @patch.object(tmdb_views.tmdb, 'movie_genres', return_value=[])
+    @patch.object(tmdb_views, 'recommend')
+    def test_authenticated_user_with_no_interaction_keeps_default_browse(
+        self, recommend, movie_genres
+    ):
+        user = get_user_model().objects.create_user(
+            username='cold-start-viewer', password='test-password'
+        )
+        self.client.force_login(user)
+
+        with patch.object(
+            tmdb_views.tmdb,
+            'popular_movies',
+            return_value=[{'id': 1, 'title': 'Popular Movie', 'poster_path': ''}],
+        ), patch.object(tmdb_views.tmdb, 'trending_movies', return_value=[]):
+            response = self.client.get('/movies/')
+
+        recommend.assert_not_called()
+        self.assertEqual(response.context['mode'], 'popular')
+        self.assertContains(response, 'Popular Movie')
+
+    @override_settings(TMDB_ACCESS_TOKEN='test-token')
+    @patch.object(tmdb_views.tmdb, 'movie_genres', return_value=[])
+    @patch.object(tmdb_views, 'recommend')
+    def test_authenticated_user_with_interaction_sees_personalized_browse(
+        self, recommend, movie_genres
+    ):
+        user = get_user_model().objects.create_user(
+            username='history-viewer', password='test-password'
+        )
+        MovieInteraction.objects.create(
+            user=user, tmdb_id=603, action='detail'
+        )
+        recommend.return_value = {
+            'cold_start': False,
+            'movies': [{
+                'movie': {
+                    'id': 604,
+                    'title': 'Recommended Movie',
+                    'poster_path': '/recommended.jpg',
+                    'release_date': '2024-01-01',
+                    'vote_average': 8.2,
+                },
+                'score': 91,
+            }],
+        }
+        self.client.force_login(user)
+
+        response = self.client.get('/movies/')
+
+        recommend.assert_called_once_with(user, limit=24)
+        self.assertEqual(response.context['mode'], 'personalized')
+        self.assertIn('no-store', response['Cache-Control'])
+        self.assertContains(response, 'Gợi ý theo lịch sử tương tác của bạn')
+        self.assertContains(response, "window.addEventListener('pageshow'")
+        self.assertContains(response, 'Recommended Movie')
 
     def test_login_page_uses_signup_account_layout(self):
         response = self.client.get('/accounts/login/')

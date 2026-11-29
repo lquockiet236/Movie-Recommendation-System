@@ -369,7 +369,9 @@
     {% endif %}
     <section class="section">
       <h2>
-        {% if mode == 'search' %}
+        {% if mode == 'personalized' %}
+          Gợi ý cho bạn
+        {% elif mode == 'search' %}
           Kết quả tìm kiếm
         {% elif mode == 'discover' %}
           Phim theo bộ lọc
@@ -379,7 +381,7 @@
       </h2>
       {% include 'recommender/tmdb_cards.html' with films=movies %}
     </section>
-    {% if movies %}
+    {% if movies and mode != 'personalized' %}
       <nav class="pagination" aria-label="Phân trang">
         {% if page > 1 %}
           <a href="?q={{ query|urlencode }}&genre={{ selected_genre }}&year={{ year }}&page={{ page|add:'-1' }}">
@@ -395,5 +397,14 @@
       </nav>
     {% endif %}
   {% endif %}
+{% endif %}
+{% if user.is_authenticated %}
+<script>
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+      window.location.reload();
+    }
+  });
+</script>
 {% endif %}
 {% endblock %}
